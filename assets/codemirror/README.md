@@ -1,0 +1,1 @@
+CodeMirror 5.65.18 с cdnjs (codemirror.min.js, codemirror.min.css, mode/yaml, addon/hint/show-hint, addon/search/search + searchcursor, addon/dialog), хеши SHA-512 сверены с SRI из api.cdnjs.com. Файлы переименованы без `.min`, содержимое не менялось. Лицензия MIT — LICENSE (из репозитория codemirror5, тег 5.65.18).
