@@ -1,0 +1,14 @@
+[package]
+name = "vantly-i18n"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Vantly's Russian and English texts: the catalog, messages and how they render"
+
+# No Dioxus: the screens' `use_language` hook lives in the app.
+# Depends on `platform` and `secrets` only to translate their error types.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+vantly-platform = { path = "../platform" }
+vantly-secrets = { path = "../secrets" }
