@@ -1,0 +1,8 @@
+{
+ "ansible.builtin.copy": "Copy files to remote locations",
+ "ansible.builtin.apt": "Manages apt-packages",
+ "ansible.builtin.command": "Execute commands on targets",
+ "ansible.builtin.raw": "Executes a low-down and dirty command",
+ "community.docker.docker_container": "manage Docker containers",
+ "ansible.posix.sysctl": "Manage entries in sysctl.conf"
+}

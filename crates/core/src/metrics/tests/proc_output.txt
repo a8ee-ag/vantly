@@ -1,0 +1,40 @@
+@@stat
+cpu  100 10 50 800 40 0 0 0 0 0
+@@cpus
+4
+@@mem
+MemTotal:        8000000 kB
+MemFree:         1000000 kB
+MemAvailable:    6000000 kB
+Buffers:          100000 kB
+Cached:          2000000 kB
+SwapTotal:       2000000 kB
+SwapFree:        1500000 kB
+@@load
+0.52 0.40 0.31 1/234 5678
+@@uptime
+93784.12 300000.00
+@@net
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 5000 10 0 0 0 0 0 0 5000 10 0 0 0 0 0 0
+  eth0: 1000 20 0 0 0 0 0 0 2000 30 0 0 0 0 0 0
+  ens4: 500 5 0 0 0 0 0 0 100 1 0 0 0 0 0 0
+ bond0: 1500 25 0 0 0 0 0 0 2100 31 0 0 0 0 0 0
+eth0.100: 700 7 0 0 0 0 0 0 700 7 0 0 0 0 0 0
+docker0: 900 9 0 0 0 0 0 0 900 9 0 0 0 0 0 0
+vethab12: 900 9 0 0 0 0 0 0 900 9 0 0 0 0 0 0
+@@phys
+eth0
+ens4
+@@df
+Filesystem     Type     1024-blocks     Used Available Capacity Mounted on
+udev           devtmpfs     4000000        0   4000000       0% /dev
+tmpfs          tmpfs         800000     1000    799000       1% /run
+/dev/sda1      ext4        50000000 40000000  10000000      80% /
+/dev/sda1      ext4        50000000 40000000  10000000      80% /var/lib/docker/overlay
+/dev/sdb1      xfs        100000000 10000000  90000000      10% /mnt/data volume
+/dev/loop0     squashfs       60000    60000         0     100% /snap/core/1
+overlay        overlay     50000000 40000000  10000000      80% /var/lib/docker/overlay2/x/merged
+tank           zfs         30000000  1000000  29000000       4% /tank
+tank/backups   zfs         49000000 20000000  29000000      41% /tank/backups

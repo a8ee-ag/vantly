@@ -1,0 +1,14 @@
+@@ps
+{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"webapp.2.k3j4h5g6f7d8s9a0q1w2e3r4t","image":"registry/backend:latest","state":"running","status":"Up 3 hours (healthy)","service":"webapp","project":""}
+{"id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","name":"webapp.1.z9x8c7v6b5n4m3l2k1j0h9g8f","image":"registry/backend:latest","state":"running","status":"Up 3 hours (healthy)","service":"webapp","project":""}
+{"id":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","name":"webapp.1.oldtask000000000000000000","image":"registry/backend:old","state":"exited","status":"Exited (0) 2 days ago","service":"webapp","project":""}
+{"id":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","name":"webapp-postgres","image":"postgres:16","state":"running","status":"Up 9 days","service":"","project":"webapp"}
+{"id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","name":"adhoc","image":"busybox","state":"exited","status":"Exited (1) 5 minutes ago","service":"","project":""}
+{"id":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","name":"node-exporter.x1y2z3.abcdefghijklmnopqrstuvwxy","image":"prom/node-exporter","state":"running","status":"Up 1 day","service":"node-exporter","project":""}
+@@status 0
+@@services
+{"name":"webapp","mode":"replicated","replicas":"2/4"}
+{"name":"node-exporter","mode":"global","replicas":"3/3"}
+{"name":"idle","mode":"replicated","replicas":"0/0 (max 1 per node)"}
+@@swarm
+"active"
