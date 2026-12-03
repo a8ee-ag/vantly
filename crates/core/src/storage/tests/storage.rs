@@ -1,14 +1,21 @@
 //! Sealed files, owner-only permissions and the one-time migration.
 
 use crate::storage::{JsonFile, StoreError, forget_sealed, migrate};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{fs, path::Path};
 use vantly_secrets::{MemorySecrets, SealMark, SessionKey, is_sealed_file};
 
 const SERVERS: &str = r#"{"version":1,"items":[{"host":"10.0.0.5","host_key":"SHA256:pin"}]}"#;
 
-fn mode(path: &Path) -> u32 {
-    fs::metadata(path).unwrap().permissions().mode() & 0o777
+/// On Windows `vantly-platform` checks the access lists itself.
+#[cfg(unix)]
+fn assert_mode(path: &Path, expected: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, expected);
 }
+
+#[cfg(not(unix))]
+fn assert_mode(_path: &Path, _expected: u32) {}
 
 #[test]
 fn sealed_files_are_private_and_unreadable_without_the_key() {
@@ -21,8 +28,8 @@ fn sealed_files_are_private_and_unreadable_without_the_key() {
     let raw = fs::read(&path).unwrap();
     assert!(is_sealed_file(&raw));
     assert!(!raw.windows(8).any(|w| w == b"10.0.0.5"));
-    assert_eq!(mode(&path), 0o600);
-    assert_eq!(mode(path.parent().unwrap()), 0o700);
+    assert_mode(&path, 0o600);
+    assert_mode(path.parent().unwrap(), 0o700);
     assert_eq!(file.load::<String>().unwrap(), vec!["10.0.0.5".to_owned()]);
 
     let other = JsonFile::at(path.clone(), 1).sealed(&SessionKey::generate());
@@ -63,7 +70,12 @@ fn migration_seals_plain_files_once_and_keeps_their_content() {
         r#"{"version":1,"value":{}}"#,
     )
     .unwrap();
-    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(
+        dir.path(),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
 
     assert_eq!(
         migrate(dir.path(), &session, &secrets).unwrap(),
@@ -80,8 +92,8 @@ fn migration_seals_plain_files_once_and_keeps_their_content() {
     // Settings stay plain but private; the folder is private.
     let settings = dir.path().join("settings.json");
     assert!(!is_sealed_file(&fs::read(&settings).unwrap()));
-    assert_eq!(mode(&settings), 0o600);
-    assert_eq!(mode(dir.path()), 0o700);
+    assert_mode(&settings, 0o600);
+    assert_mode(dir.path(), 0o700);
     assert_eq!(SealMark::new(&secrets).is_set(&session), Ok(true));
 
     assert!(migrate(dir.path(), &session, &secrets).unwrap().is_empty());
@@ -155,6 +167,8 @@ fn leftovers(dir: &Path) -> Vec<String> {
         .collect()
 }
 
+// Windows asks for an administrator to make a link.
+#[cfg(unix)]
 #[test]
 fn saving_leaves_no_temp_file_and_follows_no_planted_symlink() {
     let dir = tempfile::tempdir().unwrap();

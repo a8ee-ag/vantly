@@ -3,6 +3,7 @@
 
 use thiserror::Error;
 
+#[cfg(target_os = "macos")]
 const SERVICE: &str = "vantly.v1";
 
 /// Text from the keychain API; never contains the stored bytes.

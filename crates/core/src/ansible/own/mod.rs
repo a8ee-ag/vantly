@@ -84,6 +84,7 @@ impl OwnAnsible {
     }
 }
 
-#[cfg(test)]
+// They pack and unpack with the system tools of macOS.
+#[cfg(all(test, unix))]
 #[path = "../tests/own.rs"]
 mod tests;

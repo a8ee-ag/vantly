@@ -9,6 +9,10 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(unix)]
+mod agent;
+#[cfg(not(unix))]
+#[path = "agent_none.rs"]
 mod agent;
 mod files;
 mod keyring;
@@ -31,7 +35,7 @@ pub use signer::{KeySigner, SignError};
 pub use store::{MemorySecrets, SecretError, SecretStore};
 pub use unlock::{Sealer, UnlockError, unlock};
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests/agent.rs"]
 mod agent_tests;
 #[cfg(test)]

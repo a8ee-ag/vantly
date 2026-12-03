@@ -9,16 +9,18 @@ use super::{
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Command,
 };
+use vantly_platform::private;
 
 /// An app started from the Finder does not get the shell's `PATH`: the
 /// usual install places come first.
 const PLACES: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
 
+#[cfg(unix)]
 fn executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
@@ -27,6 +29,12 @@ fn executable(path: &Path) -> bool {
 pub enum Ansible {
     Own(OwnAnsible),
     System(PathBuf),
+}
+
+/// Ansible itself does not run there.
+#[cfg(not(unix))]
+fn executable(_path: &Path) -> bool {
+    false
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -78,7 +86,7 @@ impl WorkDir {
         let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
         let dir = base.join(format!("{prefix}{name}"));
         // `create` fails on anything already there, a planted link included.
-        fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        private::create_dir(&dir)?;
         Ok(Self(dir))
     }
 
@@ -89,18 +97,12 @@ impl WorkDir {
     /// A file readable by the user only.
     pub fn write(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         let path = self.0.join(name);
-        if let Some(parent) = path.parent() {
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(parent)?;
+        if let Some(parent) = path.parent()
+            && !parent.exists()
+        {
+            private::create_dir(parent)?;
         }
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        file.write_all(bytes)?;
+        private::new_file(&path)?.write_all(bytes)?;
         Ok(path)
     }
 }

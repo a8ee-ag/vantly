@@ -4,9 +4,9 @@
 use super::{StoreError, write_private};
 use std::{
     fs, io,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
+use vantly_platform::private;
 use vantly_secrets::{
     SealMark, SecretError, SecretStore, SessionKey, is_sealed_file, open_file, seal_file,
 };
@@ -40,11 +40,11 @@ fn tighten(dir: &Path) -> io::Result<()> {
     if !dir.exists() {
         return Ok(());
     }
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    private::protect_dir(dir)?;
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_file() {
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+            private::protect_file(&path)?;
         }
     }
     Ok(())

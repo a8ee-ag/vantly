@@ -5983,6 +5983,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "vantly-i18n",
+ "vantly-platform",
  "vantly-secrets",
  "zeroize",
 ]
@@ -6009,8 +6010,10 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

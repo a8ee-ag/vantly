@@ -363,6 +363,7 @@ fn the_installed_ansible_answers() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn the_own_copy_is_started_isolated_and_without_library_warnings() {
     use super::{

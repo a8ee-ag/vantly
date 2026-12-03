@@ -12,11 +12,11 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use thiserror::Error;
 use vantly_i18n::{Message, Text};
+use vantly_platform::private;
 use vantly_secrets::{SessionKey, is_sealed_file, open_file, seal_file};
 
 #[derive(Debug, Error)]
@@ -227,7 +227,7 @@ fn file_name(path: &Path) -> String {
 fn write_private(path: &Path, body: &[u8]) -> Result<(), StoreError> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    private::protect_dir(dir)?;
     let (tmp, file) = create_temp(dir, path)?;
     if let Err(error) = fill_and_rename(file, body, &tmp, path) {
         let _ = fs::remove_file(&tmp);
@@ -235,6 +235,8 @@ fn write_private(path: &Path, body: &[u8]) -> Result<(), StoreError> {
     }
     // The rename is an entry in the folder: until the folder is flushed, a
     // crash may bring back the old file, or none.
+    // Windows has no flush for a folder.
+    #[cfg(unix)]
     fs::File::open(dir)?.sync_all()?;
     Ok(())
 }
@@ -246,9 +248,9 @@ fn fill_and_rename(mut file: fs::File, body: &[u8], tmp: &Path, path: &Path) -> 
     fs::rename(tmp, path)
 }
 
-/// A new temp file next to `path` under a random name. `create_new` is
-/// O_CREAT|O_EXCL: a file or a planted symlink already at that name makes
-/// the open fail instead of being followed or reused.
+/// A new temp file next to `path` under a random name, never opened if
+/// something has that name: a file or a planted symlink already at that name makes
+/// it fail instead of being followed or reused.
 fn create_temp(dir: &Path, path: &Path) -> io::Result<(PathBuf, fs::File)> {
     let mut attempts = 0;
     loop {
@@ -256,15 +258,10 @@ fn create_temp(dir: &Path, path: &Path) -> io::Result<(PathBuf, fs::File)> {
         getrandom::fill(&mut random).map_err(|error| io::Error::other(error.to_string()))?;
         let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
         let tmp = dir.join(format!(".{}.{suffix}.tmp", file_name(path)));
-        let opened = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp);
-        match opened {
+        match private::new_file(&tmp) {
             Ok(file) => {
                 // The umask may have taken bits away; set the mode exactly.
-                if let Err(error) = file.set_permissions(fs::Permissions::from_mode(0o600)) {
+                if let Err(error) = private::protect_file(&tmp) {
                     let _ = fs::remove_file(&tmp);
                     return Err(error);
                 }

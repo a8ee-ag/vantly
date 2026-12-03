@@ -3,7 +3,7 @@ name = "vantly-platform"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "macOS services for Vantly: Secure Enclave, keychain, screen lock, clipboard, locale"
+description = "System services for Vantly: Secure Enclave, keychain, screen lock, clipboard, locale"
 build = "build.rs"
 
 # The only crate in the workspace allowed to use `unsafe` (Objective-C and Swift FFI).
@@ -14,6 +14,9 @@ arboard = "3.7"
 thiserror = "2"
 tokio = { version = "1", features = ["sync"] }
 zeroize = { version = "1.8", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [build-dependencies]
 serde_json = "1"
@@ -26,3 +29,11 @@ objc2-foundation = "0.3"
 objc2-local-authentication = "0.3"
 security-framework = { version = "3", features = ["OSX_10_15"] }
 security-framework-sys = { version = "2.17", features = ["OSX_10_15"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_Threading",
+] }

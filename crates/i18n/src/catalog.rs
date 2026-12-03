@@ -499,6 +499,7 @@ catalog! {
     AnsibleDocFailed => "ansible-doc не ответил: {reason}", "ansible-doc did not answer: {reason}";
     BlockedTitle => "Плейбуки пока не работают", "Playbooks do not work yet";
     BlockedMissing => "Плейбуки запускает программа Ansible, а на этом компьютере её нет.", "Playbooks are run by a program called Ansible, and this computer does not have it.";
+    BlockedUnsupported => "Плейбуки пока не поддерживаются на Windows.", "Playbooks are not supported on Windows yet.";
     BlockedIncomplete => "Ansible найден, но в нём нет дополнения ansible.posix. Без него Vantly не видит ход запуска.", "Ansible is installed, but without the ansible.posix extension. Without it Vantly cannot see how a run goes.";
     BlockedBroken => "Ansible найден, но не работает. {reason}", "Ansible is installed but does not work. {reason}";
     BlockedInstall => "Установить необходимое ПО", "Install the needed software";

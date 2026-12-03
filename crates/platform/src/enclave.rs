@@ -51,15 +51,21 @@ pub fn confirm_user(reason: &str) -> Result<(), EnclaveError> {
 
 /// LocalAuthentication (`LAError`): userCancel, systemCancel, appCancel, and
 /// authenticationFailed (the user gave up after failed attempts).
+#[cfg(any(target_os = "macos", test))]
 const LA_DOMAIN: &str = "com.apple.LocalAuthentication";
+#[cfg(any(target_os = "macos", test))]
 const LA_CANCELLED: [isize; 4] = [-2, -4, -9, -1];
+#[cfg(any(target_os = "macos", test))]
 const LA_LOCKOUT: isize = -8;
 /// CryptoKit reports a Secure Enclave key refused by the user through
 /// CryptoTokenKit (`TKError`): canceledByUser, authenticationFailed.
+#[cfg(any(target_os = "macos", test))]
 const TK_DOMAIN: &str = "CryptoTokenKit";
+#[cfg(any(target_os = "macos", test))]
 const TK_CANCELLED: [isize; 2] = [-4, -5];
 
 /// Turns a system error into ours; anything unknown keeps its system text.
+#[cfg(any(target_os = "macos", test))]
 fn classify(domain: &str, code: isize, description: impl FnOnce() -> String) -> EnclaveError {
     match domain {
         LA_DOMAIN if LA_CANCELLED.contains(&code) => EnclaveError::Cancelled,

@@ -9,7 +9,6 @@
 use super::process::{Ansible, Tool, WorkDir, command, tidy};
 use std::{
     io::{self, Read},
-    os::unix::process::CommandExt,
     path::Path,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
@@ -65,9 +64,10 @@ fn caged(ansible: &Ansible, dir: &Path) -> io::Result<Command> {
             plain
                 .get_envs()
                 .filter_map(|(key, value)| Some((key, value?))),
-        )
-        // Its own group: a timeout ends everything it started.
-        .process_group(0);
+        );
+    // Its own group: a timeout ends everything it started.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut caged, 0);
     Ok(caged)
 }
 

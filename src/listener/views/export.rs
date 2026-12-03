@@ -16,7 +16,7 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     path::Path,
 };
-use vantly_platform::blocking;
+use vantly_platform::{blocking, private};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Format {
@@ -105,14 +105,8 @@ fn build(
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::{io::Write, os::unix::fs::OpenOptionsExt};
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(bytes)
+    use std::io::Write;
+    private::replace_file(path)?.write_all(bytes)
 }
 
 #[component]

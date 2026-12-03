@@ -7,9 +7,9 @@ use crate::playbooks::Playbook;
 use std::{
     fs,
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
+use vantly_platform::private;
 
 /// Files taken from one folder: a dozen is normal; thousands is a mistake.
 const MAX_FILES: usize = 200;
@@ -100,23 +100,12 @@ fn file_stem(name: &str) -> String {
 
 /// Writes a new file; an existing one is left alone (`AlreadyExists`).
 fn write_new(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(text.as_bytes())
+    private::new_file(path)?.write_all(text.as_bytes())
 }
 
 /// Writes to exactly `path` (a save dialog already asked about replacing).
 pub fn export_one(playbook: &Playbook, path: &Path) -> Result<(), PlaybookError> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(io_error)?;
+    let mut file = private::replace_file(path).map_err(io_error)?;
     file.write_all(playbook.text.as_bytes()).map_err(io_error)
 }
 

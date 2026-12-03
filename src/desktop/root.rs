@@ -28,6 +28,7 @@ use crate::{
 };
 use dioxus::prelude::*;
 use std::rc::Rc;
+use vantly_core::ansible::Readiness;
 use vantly_secrets::SessionKey;
 
 const CSS: &str = include_str!("../../assets/app.css");
@@ -127,7 +128,12 @@ pub fn App() -> Element {
     let record = use_autolock(session, preferences);
     let unlocked = session.read().is_some();
     let current = *section.read();
-    let no_ansible = ansible.problem().is_some();
+    let problem = ansible.problem();
+    let no_ansible = problem.is_some();
+    let badge = match problem {
+        Some(Readiness::Unsupported) => Text::BlockedUnsupported,
+        _ => Text::BlockedBadge,
+    };
     let nav_item = move |target: Section, icon: Icon| {
         let blocked = target == Section::Playbooks && no_ansible;
         let active = if current == target { " active" } else { "" };
@@ -135,7 +141,7 @@ pub fn App() -> Element {
         rsx! {
             button {
                 class: "nav-item{active}{faded}",
-                title: if blocked { t.text(Text::BlockedBadge) },
+                title: if blocked { t.text(badge) },
                 onclick: move |_| {
                     // The nav item always shows the section's start, not a server page.
                     open_server.set(None);

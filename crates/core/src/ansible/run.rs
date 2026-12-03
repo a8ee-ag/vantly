@@ -165,6 +165,7 @@ fn execute(
     if job.check {
         ansible.args(["--check", "--diff"]);
     }
+    #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut ansible, 0);
     let mut child = ansible.spawn().map_err(|e| failed(e.to_string()))?;
     *pid.lock().unwrap_or_else(|p| p.into_inner()) = Some(child.id());

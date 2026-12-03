@@ -15,6 +15,8 @@ pub(super) const CALLBACK: &str = "ansible.posix.jsonl";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Readiness {
     Ready,
+    /// Not on this system yet.
+    Unsupported,
     /// No `ansible-playbook` on this computer.
     Missing,
     /// Installed without `ansible.posix`.
@@ -31,6 +33,9 @@ impl Readiness {
 
 /// Starts Ansible once, so not for the UI thread.
 pub fn readiness() -> Readiness {
+    if cfg!(windows) {
+        return Readiness::Unsupported;
+    }
     match find_ansible() {
         Some(ansible) => readiness_of(&ansible),
         None => Readiness::Missing,

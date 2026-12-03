@@ -1,5 +1,6 @@
 //! Operating-system services behind small interfaces: Secure Enclave, keychain,
-//! screen-lock notifications, clipboard and locale. Only macOS is implemented.
+//! screen-lock notifications, clipboard and locale are macOS only so far;
+//! private files work on Windows too.
 //!
 //! This is the workspace's only crate with `unsafe` (Objective-C and Swift FFI),
 //! so it stays small and knows nothing about the app. Everything public is
@@ -12,6 +13,7 @@ mod clipboard;
 mod enclave;
 mod keychain;
 mod locale;
+pub mod private;
 mod screen;
 
 pub use blocking::blocking;

@@ -3,7 +3,6 @@ use super::{
     check_text, export_all, export_one, import_dir, import_file, unique_name,
 };
 use crate::storage::StoreError;
-use std::os::unix::fs::PermissionsExt;
 use vantly_secrets::SessionKey;
 
 const PLAY: &str = "- hosts: all\n  gather_facts: false\n  tasks:\n    - raw: uptime\n";
@@ -141,8 +140,12 @@ fn exports_never_replace_files_and_are_private() {
     );
     for path in &written {
         assert_eq!(std::fs::read_to_string(path).unwrap(), PLAY);
-        let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
     }
 
     let chosen = dir.path().join("chosen.yml");

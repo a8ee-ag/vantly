@@ -17,6 +17,7 @@ fn reason(problem: &Readiness) -> Message {
     match problem {
         // `Ready` is never shown here.
         Readiness::Missing | Readiness::Ready => Text::BlockedMissing.into(),
+        Readiness::Unsupported => Text::BlockedUnsupported.into(),
         Readiness::Incomplete => Text::BlockedIncomplete.into(),
         Readiness::Broken(why) => Message::from(Text::BlockedBroken).with("reason", why.clone()),
     }
@@ -34,7 +35,9 @@ pub(super) fn Blocked(problem: Readiness, on_hide: EventHandler<()>) -> Element 
         div { class: "blocked-card", role: "alert",
             h3 { {t.text(Text::BlockedTitle)} }
             p { {t.render(&reason(&problem))} }
-            button { class: "primary", onclick: move |_| steps.set(true), {t.text(Text::BlockedInstall)} }
+            if problem != Readiness::Unsupported {
+                button { class: "primary", onclick: move |_| steps.set(true), {t.text(Text::BlockedInstall)} }
+            }
             if *steps.read() && !OwnAnsible::supported() {
                 p { {t.text(Text::BlockedInstallHow)} }
                 div { class: "blocked-command",

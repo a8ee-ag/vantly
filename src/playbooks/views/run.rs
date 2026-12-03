@@ -7,8 +7,7 @@ use crate::{
     playbooks::runs::{HostState, RunState, Runs},
 };
 use dioxus::prelude::*;
-use std::os::unix::fs::OpenOptionsExt;
-use vantly_platform::blocking;
+use vantly_platform::{blocking, private};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -18,13 +17,7 @@ enum Tab {
 
 fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(text.as_bytes())
+    private::replace_file(path)?.write_all(text.as_bytes())
 }
 
 #[component]

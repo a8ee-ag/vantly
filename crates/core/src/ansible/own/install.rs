@@ -11,7 +11,6 @@ use super::{
 use crate::ansible::{Ansible, Readiness, ready::readiness_of};
 use std::{
     fs, io,
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -21,6 +20,7 @@ use std::{
 };
 use tokio::sync::mpsc;
 use vantly_i18n::{Message, Text};
+use vantly_platform::private;
 
 const TAR: &str = "/usr/bin/tar";
 /// Folders being made or thrown away, next to the copy.
@@ -91,7 +91,9 @@ fn attempt(own: &OwnAnsible) -> Result<(), Message> {
     match readiness_of(&Ansible::Own(own.clone())) {
         Readiness::Ready => Ok(()),
         Readiness::Broken(why) => Err(failed(why)),
-        Readiness::Incomplete | Readiness::Missing => Err(failed(Text::BlockedIncomplete.into())),
+        Readiness::Incomplete | Readiness::Missing | Readiness::Unsupported => {
+            Err(failed(Text::BlockedIncomplete.into()))
+        }
     }
 }
 
@@ -113,7 +115,7 @@ impl Staging {
             fs::create_dir_all(parent)?;
         }
         let path = sibling(root)?;
-        fs::DirBuilder::new().mode(0o700).create(&path)?;
+        private::create_dir(&path)?;
         Ok(Self(path))
     }
 }

@@ -62,10 +62,10 @@ async fn watch(ready: AnsibleReady) {
             return;
         };
         let pause = match found {
-            Readiness::Ready | Readiness::Missing => AGAIN,
+            Readiness::Ready | Readiness::Unsupported | Readiness::Missing => AGAIN,
             Readiness::Incomplete | Readiness::Broken(_) => AGAIN_SLOW,
         };
-        let done = found.is_ready();
+        let done = matches!(found, Readiness::Ready | Readiness::Unsupported);
         if state.peek().as_ref() != Some(&found) {
             state.set(Some(found));
         }
