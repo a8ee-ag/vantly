@@ -11,25 +11,35 @@ fn access(path: &std::path::Path) -> String {
 
 #[cfg(windows)]
 fn access(path: &std::path::Path) -> String {
-    // `icacls` prints one line per entry; names differ between languages, so
-    // ask PowerShell for ids.
+    // .NET itself, as ids: names differ between languages, and `Get-Acl`
+    // needs a module that is not always there.
+    let kind = if path.is_dir() { "Directory" } else { "File" };
     let script = format!(
-        "(Get-Acl -LiteralPath '{}').Access | ForEach-Object {{ $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }}",
+        "$list = [System.IO.{kind}]::GetAccessControl('{}'); \
+         $list.AreAccessRulesProtected; \
+         foreach ($rule in $list.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) \
+         {{ $rule.IdentityReference.Value }}",
         path.display()
     );
     let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .env_remove("PSModulePath")
         .output()
         .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    let mut ids: Vec<String> = String::from_utf8_lossy(&output.stdout)
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    let mut lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(|line| line.trim().to_owned())
         .filter(|line| !line.is_empty())
         .collect();
-    ids.sort();
-    ids.dedup();
-    ids.join(" ")
+    // First whether nothing is inherited from the folder above.
+    assert_eq!(lines.remove(0), "True", "inherits: {output:?}");
+    lines.sort();
+    lines.dedup();
+    lines.join(" ")
 }
 
 #[cfg(unix)]
