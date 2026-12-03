@@ -1,6 +1,7 @@
 //! The "Playbooks" section: the list with import and export, and the
 //! editor. Everything public is listed here; the files are private.
 
+mod blocked;
 mod detail;
 mod editor;
 mod files;

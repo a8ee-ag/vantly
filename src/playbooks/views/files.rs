@@ -3,7 +3,7 @@
 
 use super::page::Shelf;
 use crate::{
-    i18n::{Message, Text, use_language},
+    i18n::{Language, Message, Text, use_language},
     playbooks::{Playbook, export_all, import_dir, import_file, unique_name},
     servers::new_id,
 };
@@ -41,6 +41,38 @@ fn add(shelf: Shelf, found: Vec<(String, String)>, skipped: Vec<String>) -> (boo
             .with("skipped", skipped.join("; "));
     }
     (true, message)
+}
+
+/// Asks for a folder and writes every playbook there.
+pub(super) fn export_to_folder(
+    shelf: Shelf,
+    t: Language,
+    mut notice: Signal<Option<(bool, Message)>>,
+) {
+    spawn(async move {
+        let Some(handle) = rfd::AsyncFileDialog::new()
+            .set_title(t.text(Text::PlaybooksExportAll))
+            .pick_folder()
+            .await
+        else {
+            return;
+        };
+        let dir = handle.path().to_path_buf();
+        let shown = dir.display().to_string();
+        let list = shelf.list.peek().clone();
+        notice.set(Some(
+            match blocking(move || export_all(&list, &dir)).await {
+                Some(Ok(written)) => (
+                    true,
+                    Message::from(Text::PlaybooksExported)
+                        .with("count", written.len())
+                        .with("path", shown),
+                ),
+                Some(Err(error)) => (false, error.into()),
+                None => (false, Text::OperationInterrupted.into()),
+            },
+        ));
+    });
 }
 
 #[component]
@@ -107,32 +139,7 @@ pub(super) fn Transfer(notice: Signal<Option<(bool, Message)>>, writable: bool) 
             }
         });
     };
-    let export = move |_| {
-        spawn(async move {
-            let Some(handle) = rfd::AsyncFileDialog::new()
-                .set_title(t.text(Text::PlaybooksExportAll))
-                .pick_folder()
-                .await
-            else {
-                return;
-            };
-            let dir = handle.path().to_path_buf();
-            let shown = dir.display().to_string();
-            let list = shelf.list.peek().clone();
-            notice.set(Some(
-                match blocking(move || export_all(&list, &dir)).await {
-                    Some(Ok(written)) => (
-                        true,
-                        Message::from(Text::PlaybooksExported)
-                            .with("count", written.len())
-                            .with("path", shown),
-                    ),
-                    Some(Err(error)) => (false, error.into()),
-                    None => (false, Text::OperationInterrupted.into()),
-                },
-            ));
-        });
-    };
+    let export = move |_| export_to_folder(shelf, t, notice);
 
     rsx! {
         button { disabled: !writable, onclick: import_files, {t.text(Text::PlaybooksImportFiles)} }

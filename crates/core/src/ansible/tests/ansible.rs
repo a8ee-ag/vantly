@@ -327,3 +327,38 @@ fn file_changes_read_as_a_line_diff() {
     assert_eq!(line_diff("", "x"), [(Change::Added, "x".into())]);
     assert_eq!(line_diff("x", ""), [(Change::Removed, "x".into())]);
 }
+
+#[test]
+fn the_callback_decides_whether_playbooks_can_run() {
+    use super::ready::{Readiness, read_answer, readiness_of};
+    assert_eq!(
+        read_answer(r#"{"ansible.posix.jsonl": {"doc": {}}}"#),
+        Readiness::Ready
+    );
+    // `ansible-core` alone: no such plugin.
+    assert_eq!(read_answer("{}\n"), Readiness::Incomplete);
+    assert!(matches!(read_answer(""), Readiness::Broken(_)));
+    assert!(matches!(read_answer("[]"), Readiness::Broken(_)));
+    // Found, but `ansible-doc` is not next to it.
+    let dir = tempfile::tempdir().unwrap();
+    assert!(matches!(
+        readiness_of(&dir.path().join("ansible-playbook")),
+        Readiness::Broken(_)
+    ));
+}
+
+#[test]
+fn the_installed_ansible_answers() {
+    if find_ansible().is_none() {
+        eprintln!("ansible-playbook not installed: readiness not tried");
+        return;
+    }
+    let state = super::readiness();
+    assert!(
+        !matches!(
+            state,
+            super::Readiness::Broken(_) | super::Readiness::Missing
+        ),
+        "{state:?}"
+    );
+}

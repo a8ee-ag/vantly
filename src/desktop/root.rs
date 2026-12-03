@@ -10,7 +10,11 @@ use crate::{
     keys::views::KeyList,
     listener::{manager::use_listeners, views::ListenerPage},
     overview::views::Overview,
-    playbooks::{runs::use_runs, views::PlaybooksPage},
+    playbooks::{
+        ready::use_ansible_ready,
+        runs::{RunState, use_runs},
+        views::PlaybooksPage,
+    },
     servers::{
         fleet::use_fleet,
         views::{OpenServer, ServerList},
@@ -89,7 +93,17 @@ pub fn App() -> Element {
     let t = preferences.read().language();
     use_forwards(session);
     use_listeners(session);
-    use_runs(session);
+    let runs = use_runs(session);
+    let ansible = use_ansible_ready(session, preferences);
+    // A hidden section stays in sight while a run goes on: it has the Stop.
+    let show_playbooks = use_memo(move || {
+        preferences.read().playbooks()
+            || runs
+                .list
+                .read()
+                .iter()
+                .any(|run| !matches!(run.state, RunState::Finished(_)))
+    });
     let mut section = use_signal(|| Section::Overview);
     let OpenServer(mut open_server) =
         use_context_provider(|| OpenServer(Signal::new(None::<String>)));
@@ -98,7 +112,9 @@ pub fn App() -> Element {
     let mut toggle_settings = move || {
         let now = *section.peek();
         if now == Section::Settings {
-            section.set(*previous.peek());
+            let back = *previous.peek();
+            let gone = back == Section::Playbooks && !*show_playbooks.peek();
+            section.set(if gone { Section::Overview } else { back });
         } else {
             previous.set(now);
             section.set(Section::Settings);
@@ -119,10 +135,15 @@ pub fn App() -> Element {
     let record = use_autolock(session, preferences);
     let unlocked = session.read().is_some();
     let current = *section.read();
+    let no_ansible = ansible.problem().is_some();
     let nav_item = move |target: Section, icon: Icon| {
+        let blocked = target == Section::Playbooks && no_ansible;
+        let active = if current == target { " active" } else { "" };
+        let faded = if blocked { " blocked-item" } else { "" };
         rsx! {
             button {
-                class: if current == target { "nav-item active" } else { "nav-item" },
+                class: "nav-item{active}{faded}",
+                title: if blocked { t.text(Text::BlockedBadge) },
                 onclick: move |_| {
                     // The nav item always shows the section's start, not a server page.
                     open_server.set(None);
@@ -130,6 +151,9 @@ pub fn App() -> Element {
                 },
                 Symbol { icon }
                 span { {t.text(target.title())} }
+                if blocked {
+                    span { class: "blocked-sign", Symbol { icon: Icon::Warning } }
+                }
             }
         }
     };
@@ -177,7 +201,9 @@ pub fn App() -> Element {
                             p { class: "nav-group", {t.text(Text::NavTools)} }
                             {nav_item(Section::Forwards, Icon::Forward)}
                             {nav_item(Section::Listener, Icon::Listen)}
-                            {nav_item(Section::Playbooks, Icon::Playbook)}
+                            if *show_playbooks.read() {
+                                {nav_item(Section::Playbooks, Icon::Playbook)}
+                            }
                             p { class: "nav-group", {t.text(Text::Terminal)} }
                             button {
                                 class: if terminal_on { "nav-item active" } else { "nav-item" },
@@ -260,7 +286,7 @@ pub fn App() -> Element {
                         } else if current == Section::Listener {
                             ListenerPage {}
                         } else if current == Section::Playbooks {
-                            PlaybooksPage {}
+                            PlaybooksPage { on_hide: move |_| section.set(Section::Overview) }
                         } else {
                             SettingsPage {}
                         }

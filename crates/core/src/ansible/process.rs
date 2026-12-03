@@ -2,6 +2,7 @@
 //! working folder per run, and an environment that ignores whatever the
 //! user's shell or `ansible.cfg` would add.
 
+use super::ready::CALLBACK;
 use std::{
     fs,
     io::{self, Write},
@@ -26,6 +27,8 @@ pub fn find_ansible() -> Option<PathBuf> {
         .map(PathBuf::from)
         .chain(home)
         .chain(std::env::split_paths(&path))
+        // An empty or relative entry would mean the folder Vantly started in.
+        .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join("ansible-playbook"))
         .find(|candidate| executable(candidate))
 }
@@ -103,7 +106,7 @@ pub(super) fn command(ansible: &Path, dir: &Path, sockets: &Path) -> Command {
     command
         .env("LANG", "en_US.UTF-8")
         .env("ANSIBLE_CONFIG", format!("{dir}/ansible.cfg"))
-        .env("ANSIBLE_STDOUT_CALLBACK", "ansible.posix.jsonl")
+        .env("ANSIBLE_STDOUT_CALLBACK", CALLBACK)
         .env("ANSIBLE_NOCOLOR", "True")
         .env("ANSIBLE_RETRY_FILES_ENABLED", "False")
         .env("ANSIBLE_HOST_KEY_CHECKING", "True")

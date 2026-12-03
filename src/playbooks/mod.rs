@@ -3,6 +3,7 @@
 //! CodeMirror 5, shipped inside the app (`assets/codemirror`) and working
 //! offline.
 
+pub mod ready;
 pub mod runs;
 pub mod views;
 

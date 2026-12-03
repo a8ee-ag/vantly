@@ -1,8 +1,8 @@
-use super::{editor::Editor, launch::Launch, list::PlaybookList, run::RunScreen};
+use super::{blocked::Blocked, editor::Editor, launch::Launch, list::PlaybookList, run::RunScreen};
 use crate::{
     desktop::Session,
     i18n::{Message, Text},
-    playbooks::{Playbook, PlaybookStore},
+    playbooks::{Playbook, PlaybookStore, ready::AnsibleReady},
 };
 use dioxus::prelude::*;
 
@@ -48,7 +48,7 @@ pub(super) enum View {
 }
 
 #[component]
-pub fn PlaybooksPage() -> Element {
+pub fn PlaybooksPage(on_hide: EventHandler<()>) -> Element {
     let session: Session = use_context();
     let shelf = use_context_provider(|| {
         let loaded = match session
@@ -72,6 +72,8 @@ pub fn PlaybooksPage() -> Element {
     });
     let mut view = use_signal(|| View::List);
     let _ = shelf;
+    let ready: AnsibleReady = use_context();
+    let problem = ready.problem();
 
     rsx! {
         match view.read().clone() {
@@ -80,6 +82,17 @@ pub fn PlaybooksPage() -> Element {
             },
             View::Run(id) => rsx! {
                 RunScreen { key: "{id}", id, on_back: move |_| view.set(View::List) }
+            },
+            // Only the list is greyed out: an open editor or run stays usable.
+            View::List if problem.is_some() => rsx! {
+                div { class: "blocked",
+                    div { class: "blocked-under", inert: true, aria_hidden: "true",
+                        PlaybookList { on_open: |_| {}, on_launch: |_| {}, on_run: |_| {} }
+                    }
+                    if let Some(problem) = problem {
+                        Blocked { problem, on_hide }
+                    }
+                }
             },
             View::List => rsx! {
                 PlaybookList { on_open: move |id| view.set(View::Edit(id)), on_launch: move |id| view.set(View::Launch(id)), on_run: move |id| view.set(View::Run(id)) }

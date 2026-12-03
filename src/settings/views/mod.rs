@@ -6,6 +6,7 @@ mod change;
 mod lock;
 mod monitoring;
 mod page;
+mod playbooks;
 mod theme;
 
 pub use change::change;

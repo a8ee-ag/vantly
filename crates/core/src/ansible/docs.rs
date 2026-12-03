@@ -3,11 +3,12 @@
 //! and describes one module's parameters. Nothing is kept on disk; the hints
 //! always match the Ansible on this Mac.
 
+use super::process::{WorkDir, command};
 use serde_json::Value;
 use std::{
     io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 use vantly_i18n::{Message, Text};
@@ -92,25 +93,19 @@ pub fn valid_module(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
 }
 
-fn run(doc: &Path, args: &[&str]) -> Result<String, Message> {
+/// What `ansible-doc` prints, started the way a run is: in an empty private
+/// folder, so an `ansible.cfg` lying around is not read.
+pub(super) fn run(doc: &Path, args: &[&str]) -> Result<String, Message> {
     let failed = |reason: String| Message::from(Text::AnsibleDocFailed).with("reason", reason);
-    let path = doc.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut command = Command::new(doc);
+    let dir = WorkDir::new().map_err(|e| failed(e.to_string()))?;
+    dir.write("ansible.cfg", b"")
+        .map_err(|e| failed(e.to_string()))?;
+    let mut command = command(doc, dir.path(), dir.path());
     command
         .args(args)
-        .env_clear()
-        .env(
-            "PATH",
-            std::env::join_paths([path, "/usr/bin".into(), "/bin".into()]).unwrap_or_default(),
-        )
-        .env("LANG", "en_US.UTF-8")
-        .env("ANSIBLE_NOCOLOR", "True")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    if let Some(home) = std::env::var_os("HOME") {
-        command.env("HOME", home);
-    }
     let mut child = command.spawn().map_err(|e| failed(e.to_string()))?;
     // Read while it runs: the module list is larger than a pipe holds.
     let mut stdout = child

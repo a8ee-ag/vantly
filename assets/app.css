@@ -9,6 +9,7 @@
   --prod: #d4482f;
   --ok: #2e9a5b;
   --warn: #d48a1c;
+  --hint: #b59a2e;
   --sidebar: #eceef2;
   --hover: rgba(0, 0, 0, 0.06);
   /* Overview pictures. */
@@ -34,6 +35,7 @@
     --prod: #f0735a;
     --ok: #4cc27f;
     --warn: #e9a640;
+    --hint: #d8c777;
     --sidebar: #1c1e23;
     --hover: rgba(255, 255, 255, 0.07);
     --art-frame: #2c3038;
@@ -55,6 +57,7 @@
   --prod: #f0735a;
   --ok: #4cc27f;
   --warn: #e9a640;
+  --hint: #d8c777;
   --sidebar: #1c1e23;
   --hover: rgba(255, 255, 255, 0.07);
   --art-frame: #2c3038;
@@ -138,6 +141,13 @@ body {
 .nav-item .symbol { color: var(--accent); }
 .nav-item:hover { background: var(--hover); }
 .nav-item.active { background: var(--hover); font-weight: 600; }
+/* A section that cannot work here: faded, with a yellowish sign. */
+.nav-item.blocked-item > .symbol, .nav-item.blocked-item > span:not(.blocked-sign) {
+  color: var(--muted);
+  opacity: 0.55;
+}
+.blocked-sign { display: flex; margin-left: auto; }
+.nav-item .blocked-sign .symbol { width: 16px; height: 16px; flex-basis: 16px; color: var(--hint); }
 
 .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .summary-card {
@@ -952,3 +962,28 @@ li.CodeMirror-hint-active .hint-note { color: inherit; opacity: 0.8; }
 .run-log { max-height: 60vh; }
 .run-diff .added { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .run-diff .removed { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+
+/* Playbooks without a working Ansible: the list greyed out under a card. */
+.blocked { display: grid; }
+.blocked > * { grid-area: 1 / 1; }
+.blocked-under { opacity: 0.35; filter: grayscale(1); pointer-events: none; }
+.blocked-card {
+  z-index: 1;
+  justify-self: center;
+  align-self: start;
+  width: min(440px, 100%);
+  margin: 56px 0 24px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+}
+.blocked-card h3, .blocked-card p { margin: 0; }
+.blocked-card h3 { font-size: 15px; }
+.blocked-card p { overflow-wrap: anywhere; }
+.blocked-card button.link { border: 0; padding: 0; background: transparent; color: var(--accent); text-align: left; }
+.blocked-command { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.blocked-command code { font-family: ui-monospace, "SF Mono", Menlo, monospace; -webkit-user-select: text; user-select: text; }

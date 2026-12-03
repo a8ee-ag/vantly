@@ -1,4 +1,6 @@
-use super::{appearance::Appearance, lock::LockGroup, monitoring::Monitoring};
+use super::{
+    appearance::Appearance, lock::LockGroup, monitoring::Monitoring, playbooks::PlaybooksGroup,
+};
 use crate::{i18n::Message, settings::Settings};
 use dioxus::prelude::*;
 
@@ -17,6 +19,7 @@ pub fn SettingsPage() -> Element {
                 Appearance { error, revision }
                 LockGroup { error, revision }
                 Monitoring { error, revision }
+                PlaybooksGroup { error, revision }
                 if let Some(message) = error.read().as_ref() {
                     p { class: "error", role: "alert", {t.render(message)} }
                 }

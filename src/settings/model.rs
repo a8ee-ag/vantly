@@ -32,6 +32,9 @@ pub struct Settings {
     /// `None` means shown: the data inspector next to the dump.
     #[serde(default)]
     pub byte_inspector: Option<bool>,
+    /// `None` means shown: the playbooks section in the sidebar.
+    #[serde(default)]
+    pub playbooks: Option<bool>,
 }
 
 pub const POLL_CHOICES: [u64; 4] = [3, 5, 10, 30];
@@ -66,6 +69,10 @@ impl Settings {
 
     pub fn byte_inspector(&self) -> bool {
         self.byte_inspector.unwrap_or(true)
+    }
+
+    pub fn playbooks(&self) -> bool {
+        self.playbooks.unwrap_or(true)
     }
 
     pub fn language_animation(&self) -> bool {

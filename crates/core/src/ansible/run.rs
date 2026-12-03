@@ -12,8 +12,8 @@
 
 use super::{
     Event,
-    events::{masked, parse_line},
-    header::mask,
+    events::{Line, read_line},
+    header::Masker,
     hosts::check_hosts,
     inventory::{Target, inventory, key_file, known_hosts, ssh_config},
     process::{WorkDir, command, tidy},
@@ -172,25 +172,27 @@ fn execute(
     let _ = events.blocking_send(RunEvent::Started);
 
     let values: Vec<&str> = job.secrets.iter().map(|(_, v)| v.as_str()).collect();
+    let hide = Masker::new(&values);
     let stderr = child.stderr.take();
     std::thread::scope(|scope| {
         if let Some(stderr) = stderr {
-            let (values, events, dir) = (&values, events.clone(), dir.path());
+            let (hide, events, dir) = (&hide, events.clone(), dir.path());
             scope.spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                     if !line.trim().is_empty() {
-                        let _ =
-                            events.blocking_send(RunEvent::Log(mask(&tidy(&line, dir), values)));
+                        let _ = events.blocking_send(RunEvent::Log(tidy(&hide.text(&line), dir)));
                     }
                 }
             });
         }
         if let Some(stdout) = child.stdout.take() {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                let event = match parse_line(&line) {
-                    Some(event) => RunEvent::Ansible(masked(event, &values)),
-                    None if line.trim().is_empty() => continue,
-                    None => RunEvent::Log(mask(&tidy(&line, dir.path()), &values)),
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let event = match read_line(&line, &hide) {
+                    Line::Event(event) => RunEvent::Ansible(event),
+                    Line::Other(text) => RunEvent::Log(tidy(&text, dir.path())),
                 };
                 let _ = events.blocking_send(event);
             }

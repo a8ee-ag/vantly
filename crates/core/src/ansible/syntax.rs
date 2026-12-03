@@ -1,16 +1,80 @@
 //! `ansible-playbook --syntax-check`: what Ansible itself thinks of a
 //! playbook's YAML and structure, before anything runs anywhere.
+//!
+//! Ansible fills in templates even for this check, so a playbook could run a
+//! command here through a lookup. The check therefore runs in a macOS
+//! sandbox: no network, no other programs, no writing outside its own
+//! folder. Without the sandbox there is no check.
 
 use super::process::{WorkDir, command, tidy};
 use std::{
-    io::Read,
+    io::{self, Read},
+    os::unix::process::CommandExt,
     path::Path,
-    process::Stdio,
+    process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
 use vantly_i18n::{Message, Text};
 
 const LIMIT: Duration = Duration::from_secs(30);
+
+const SANDBOX: &str = "/usr/bin/sandbox-exec";
+/// Everything not named is refused. Reading is allowed: what is read can
+/// only end up in the error shown to the user. The interpreter may start
+/// (Python re-executes itself on macOS) and is confined like the rest.
+const PROFILE: &str = r#"(version 1)
+(deny default)
+(allow process-fork)
+(allow process-exec
+  (literal (param "ANSIBLE"))
+  (literal (param "REAL"))
+  (literal "/usr/bin/env")
+  (regex #"/[Pp]ython[0-9.]*$"))
+(allow file-read*)
+(allow file-write* (subpath (param "DIR")) (literal "/dev/null"))
+(allow sysctl-read)
+(allow signal (target self))
+"#;
+
+/// `ansible-playbook` inside the sandbox, with the environment of a run.
+fn caged(ansible: &Path, dir: &Path) -> io::Result<Command> {
+    // The sandbox compares real paths: `/var` is a link to `/private/var`.
+    let (real, dir) = (ansible.canonicalize()?, dir.canonicalize()?);
+    let plain = command(ansible, &dir, &dir);
+    let mut caged = Command::new(SANDBOX);
+    let define = |name: &str, path: &Path| {
+        let mut value = std::ffi::OsString::from(format!("{name}="));
+        value.push(path);
+        value
+    };
+    caged
+        .args(["-p", PROFILE])
+        .arg("-D")
+        .arg(define("ANSIBLE", ansible))
+        .arg("-D")
+        .arg(define("REAL", &real))
+        .arg("-D")
+        .arg(define("DIR", &dir))
+        .arg(ansible)
+        .current_dir(&dir)
+        .env_clear()
+        .envs(
+            plain
+                .get_envs()
+                .filter_map(|(key, value)| Some((key, value?))),
+        )
+        // Its own group: a timeout ends everything it started.
+        .process_group(0);
+    Ok(caged)
+}
+
+fn kill_group(child: &mut Child) {
+    let _ = Command::new("/bin/kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .status();
+    let _ = child.kill();
+    let _ = child.wait();
+}
 
 /// `Err` carries Ansible's own explanation (with the line and column).
 pub fn syntax_check(ansible: &Path, text: &str) -> Result<(), Message> {
@@ -20,7 +84,8 @@ pub fn syntax_check(ansible: &Path, text: &str) -> Result<(), Message> {
         .and_then(|_| dir.write("ansible.cfg", b""))
         .map_err(|e| failed(e.to_string()))?;
     // Nothing connects anywhere: no control sockets are made.
-    let mut child = command(ansible, dir.path(), dir.path())
+    let mut child = caged(ansible, dir.path())
+        .map_err(|e| failed(e.to_string()))?
         .args(["--syntax-check", "-i", "localhost,", "playbook.yml"])
         .env("ANSIBLE_STDOUT_CALLBACK", "default")
         .stdin(Stdio::null())
@@ -34,8 +99,7 @@ pub fn syntax_check(ansible: &Path, text: &str) -> Result<(), Message> {
             Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() < LIMIT => std::thread::sleep(Duration::from_millis(50)),
             _ => {
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_group(&mut child);
                 return Err(Message::from(Text::AnsibleSyntaxTimeout).with("secs", LIMIT.as_secs()));
             }
         }
@@ -47,7 +111,9 @@ pub fn syntax_check(ansible: &Path, text: &str) -> Result<(), Message> {
     if let Some(mut stderr) = child.stderr.take() {
         let _ = stderr.read_to_string(&mut errors);
     }
-    Err(Message::raw(tidy(errors.trim(), dir.path())))
+    // Ansible names the folder by its real path.
+    let real = dir.path().canonicalize().unwrap_or_default();
+    Err(Message::raw(tidy(&tidy(errors.trim(), &real), dir.path())))
 }
 
 /// The line an Ansible error points at, from either form it uses:
@@ -63,3 +129,7 @@ pub fn error_line(text: &str) -> Option<usize> {
     let at = text.find("line ")?;
     number(&text[at + "line ".len()..])
 }
+
+#[cfg(test)]
+#[path = "tests/syntax.rs"]
+mod tests;

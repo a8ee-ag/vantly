@@ -22,6 +22,8 @@ pub enum Icon {
     Listen,
     /// A page with lines: playbooks.
     Playbook,
+    /// A triangle with an exclamation mark.
+    Warning,
     /// A circle, half filled: the theme switch.
     Contrast,
 }
@@ -59,6 +61,7 @@ pub fn Symbol(icon: Icon) -> Element {
         Icon::Listen => {
             "M12 12h.01M8.5 8.5a5 5 0 0 0 0 7m7-7a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8m12.8-12.8a9 9 0 0 1 0 12.8"
         }
+        Icon::Warning => "M12 4 2.5 20h19L12 4Zm0 6v5m0 2.5h.01",
         Icon::Contrast => "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z",
     };
     // Filled part, for icons that need one.

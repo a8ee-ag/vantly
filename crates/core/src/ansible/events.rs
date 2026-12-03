@@ -1,7 +1,7 @@
 //! What a run reports, read from Ansible's `ansible.posix.jsonl` output:
 //! one JSON object per line, named by its callback (`_event`).
 
-use super::header::mask;
+use super::header::Masker;
 use serde_json::Value;
 
 /// Characters kept of a message; the full result is in `detail`.
@@ -67,11 +67,15 @@ pub enum Event {
     Recap(Vec<(String, Recap)>),
 }
 
-fn text(value: &Value, key: &str) -> String {
+/// A field as shown: secrets hidden before anything is cut or escaped.
+fn text(value: &Value, key: &str, hide: &Masker) -> String {
     match value.get(key) {
-        Some(Value::String(s)) => s.clone(),
+        Some(Value::String(s)) => hide.text(s),
         Some(Value::Null) | None => String::new(),
-        Some(other) => other.to_string(),
+        Some(other) => match hide.value(other) {
+            Value::String(s) => s,
+            other => other.to_string(),
+        },
     }
 }
 
@@ -97,7 +101,7 @@ fn status(event: &str, result: &Value) -> Option<Status> {
     })
 }
 
-fn diffs(result: &Value) -> Vec<Diff> {
+fn diffs(result: &Value, hide: &Masker) -> Vec<Diff> {
     let list = match result.get("diff") {
         Some(Value::Array(list)) => list.clone(),
         Some(single @ Value::Object(_)) => vec![single.clone()],
@@ -105,10 +109,10 @@ fn diffs(result: &Value) -> Vec<Diff> {
     };
     list.iter()
         .map(|d| Diff {
-            header: text(d, "after_header"),
-            before: text(d, "before"),
-            after: text(d, "after"),
-            prepared: text(d, "prepared"),
+            header: text(d, "after_header", hide),
+            before: text(d, "before", hide),
+            after: text(d, "after", hide),
+            prepared: text(d, "prepared", hide),
         })
         .filter(|d| d != &Diff::default())
         .collect()
@@ -127,10 +131,10 @@ fn without_ssh_noise(stderr: &str) -> String {
         .join("\n")
 }
 
-fn host_result(event: &str, host: &str, result: &Value) -> Option<HostResult> {
+fn host_result(event: &str, host: &str, result: &Value, hide: &Masker) -> Option<HostResult> {
     let status = status(event, result)?;
-    let (msg, stdout) = (text(result, "msg"), text(result, "stdout"));
-    let stderr = without_ssh_noise(&text(result, "stderr"));
+    let (msg, stdout) = (text(result, "msg", hide), text(result, "stdout", hide));
+    let stderr = without_ssh_noise(&text(result, "stderr", hide));
     // What went wrong for a failure, what it printed otherwise.
     let order = match status {
         Status::Failed | Status::Unreachable => [msg, stderr, stdout],
@@ -140,14 +144,20 @@ fn host_result(event: &str, host: &str, result: &Value) -> Option<HostResult> {
         .into_iter()
         .find(|m| !m.trim().is_empty())
         .unwrap_or_default();
-    let detail = serde_json::to_string_pretty(result).unwrap_or_default();
+    let detail = serde_json::to_string_pretty(&hide.value(result)).unwrap_or_default();
     Some(HostResult {
-        host: host.to_owned(),
+        host: hide.text(host),
         status,
         message: cut(message, MAX_MESSAGE),
-        diff: diffs(result),
+        diff: diffs(result, hide),
         detail: cut(detail, MAX_DETAIL),
     })
+}
+
+/// A task's id is Ansible's own, never a secret: it joins events together.
+fn id(task: &Value) -> String {
+    let id = task.get("id").and_then(Value::as_str);
+    id.unwrap_or_default().to_owned()
 }
 
 fn count(stats: &Value, key: &str) -> u64 {
@@ -156,16 +166,38 @@ fn count(stats: &Value, key: &str) -> u64 {
 
 /// One line of output; `None` for lines that are not an event we show.
 pub fn parse_line(line: &str) -> Option<Event> {
-    let value: Value = serde_json::from_str(line.trim()).ok()?;
+    event(&serde_json::from_str(line.trim()).ok()?, &Masker::new(&[]))
+}
+
+/// A line of output with every secret hidden.
+pub(super) enum Line {
+    Event(Event),
+    /// Not an event we show: its text.
+    Other(String),
+}
+
+pub(super) fn read_line(line: &str, hide: &Masker) -> Line {
+    match serde_json::from_str::<Value>(line.trim()) {
+        Ok(value) => match event(&value, hide) {
+            Some(event) => Line::Event(event),
+            None => Line::Other(hide.value(&value).to_string()),
+        },
+        Err(_) => Line::Other(hide.text(line)),
+    }
+}
+
+/// `hide` runs over everything taken from `value`; its structure is read
+/// as it came, so a secret like `ok` cannot change what an event means.
+fn event(value: &Value, hide: &Masker) -> Option<Event> {
     let event = value.get("_event")?.as_str()?;
     let task = value.get("task");
     match event {
         "v2_playbook_on_play_start" => Some(Event::Play {
-            name: text(value.get("play")?, "name"),
+            name: text(value.get("play")?, "name", hide),
         }),
         "v2_playbook_on_task_start" | "v2_playbook_on_handler_task_start" => Some(Event::Task {
-            id: text(task?, "id"),
-            name: text(task?, "name"),
+            id: id(task?),
+            name: text(task?, "name", hide),
         }),
         "v2_playbook_on_stats" => {
             let stats = value.get("stats")?.as_object()?;
@@ -182,7 +214,7 @@ pub fn parse_line(line: &str) -> Option<Event> {
                             rescued: count(s, "rescued"),
                             ignored: count(s, "ignored"),
                         };
-                        (host.clone(), recap)
+                        (hide.text(host), recap)
                     })
                     .collect(),
             ))
@@ -191,48 +223,14 @@ pub fn parse_line(line: &str) -> Option<Event> {
             let hosts = value.get("hosts")?.as_object()?;
             let results: Vec<HostResult> = hosts
                 .iter()
-                .filter_map(|(host, result)| host_result(event, host, result))
+                .filter_map(|(host, result)| host_result(event, host, result, hide))
                 .collect();
             let task = task?;
             (!results.is_empty()).then(|| Event::Result {
-                task_id: text(task, "id"),
-                task: text(task, "name"),
+                task_id: id(task),
+                task: text(task, "name", hide),
                 results,
             })
         }
-    }
-}
-
-/// An event with every secret value masked.
-pub(super) fn masked(event: Event, secrets: &[&str]) -> Event {
-    let hide = |text: String| mask(&text, secrets);
-    match event {
-        Event::Result {
-            task_id,
-            task,
-            results,
-        } => Event::Result {
-            task_id,
-            task: hide(task),
-            results: results
-                .into_iter()
-                .map(|r| HostResult {
-                    message: hide(r.message),
-                    detail: hide(r.detail),
-                    diff: r
-                        .diff
-                        .into_iter()
-                        .map(|mut d| {
-                            d.before = hide(d.before);
-                            d.after = hide(d.after);
-                            d.prepared = hide(d.prepared);
-                            d
-                        })
-                        .collect(),
-                    ..r
-                })
-                .collect(),
-        },
-        other => other,
     }
 }

@@ -49,6 +49,7 @@ fn settings_round_trip_and_missing_file_is_default() {
         },
         byte_view: super::ByteView::Stream,
         byte_inspector: Some(false),
+        playbooks: Some(false),
     };
     file.save_value(&settings).unwrap();
     assert_eq!(file.load_value::<Settings>().unwrap(), settings);
@@ -240,4 +241,15 @@ fn the_head_script_sets_the_saved_theme_before_the_first_paint() {
     assert!(dark.contains(r#"const mode = "dark";"#));
     assert!(theme_head(None).contains(r#"const mode = "system";"#));
     assert!(theme_head(Some(Theme::Time)).contains(r#"const mode = "time";"#));
+}
+
+#[test]
+fn the_playbooks_section_is_shown_until_hidden() {
+    let old: Settings = serde_json::from_str("{}").unwrap();
+    assert!(old.playbooks());
+    let hidden = Settings {
+        playbooks: Some(false),
+        ..Settings::default()
+    };
+    assert!(!hidden.playbooks());
 }

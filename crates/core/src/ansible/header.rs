@@ -8,6 +8,9 @@
 //! Each secret is asked for at run time, passed in a private vars file and
 //! masked in everything shown; it is never saved.
 
+use serde_json::Value;
+use zeroize::Zeroizing;
+
 /// The opening comments are read up to the first line that is not one.
 const MARK: &str = "vantly:";
 const MAX_VAR: usize = 64;
@@ -65,16 +68,102 @@ pub fn secret_asks(text: &str) -> Vec<SecretAsk> {
 /// What is shown in place of a secret.
 pub const MASK: &str = "********";
 
-/// `text` with every secret value replaced by `MASK`, longest first so a
-/// secret that contains another is not half shown.
-pub fn mask(text: &str, secrets: &[&str]) -> String {
-    let mut values: Vec<&str> = secrets.iter().copied().filter(|s| !s.is_empty()).collect();
-    values.sort_by_key(|s| std::cmp::Reverse(s.len()));
-    let mut out = text.to_owned();
-    for value in values {
-        if out.contains(value) {
-            out = out.replace(value, MASK);
+/// Hides secret values in what is shown: as typed, and as they look inside
+/// JSON, a Python string or a quoted shell word.
+pub(super) struct Masker(Vec<Zeroizing<String>>);
+
+impl Masker {
+    pub(super) fn new(secrets: &[&str]) -> Self {
+        let mut forms: Vec<Zeroizing<String>> = Vec::new();
+        for secret in secrets.iter().copied().filter(|s| !s.is_empty()) {
+            for form in written(secret) {
+                if !forms.contains(&form) {
+                    forms.push(form);
+                }
+            }
+        }
+        // Longest first: a secret that contains another is not half shown.
+        forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
+        Self(forms)
+    }
+
+    pub(super) fn text(&self, text: &str) -> String {
+        let mut out = text.to_owned();
+        for form in &self.0 {
+            if out.contains(form.as_str()) {
+                out = out.replace(form.as_str(), MASK);
+            }
+        }
+        out
+    }
+
+    /// The same in every string, key and number of a JSON value. Done before
+    /// it is written out, so escaping cannot hide a secret from us.
+    pub(super) fn value(&self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(self.text(text)),
+            Value::Number(number) => {
+                let shown = number.to_string();
+                let hidden = self.text(&shown);
+                if hidden == shown {
+                    value.clone()
+                } else {
+                    Value::String(hidden)
+                }
+            }
+            Value::Array(list) => Value::Array(list.iter().map(|v| self.value(v)).collect()),
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(key, v)| (self.text(key), self.value(v)))
+                    .collect(),
+            ),
+            Value::Bool(_) | Value::Null => value.clone(),
+        }
+    }
+}
+
+/// How one secret may be written in output.
+fn written(secret: &str) -> Vec<Zeroizing<String>> {
+    let json = Zeroizing::new(serde_json::to_string(secret).unwrap_or_default());
+    // Without the quotes around it.
+    let json = Zeroizing::new(
+        json.strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+            .unwrap_or(secret)
+            .to_owned(),
+    );
+    let backslashed = Zeroizing::new(secret.replace('\\', "\\\\"));
+    vec![
+        Zeroizing::new(secret.to_owned()),
+        ascii(&json),
+        json,
+        Zeroizing::new(backslashed.replace('\'', "\\'")),
+        backslashed,
+        // `| quote`, the shell's way.
+        Zeroizing::new(secret.replace('\'', "'\"'\"'")),
+    ]
+}
+
+/// Non-ASCII as `\uXXXX`, which is how Ansible prints JSON.
+fn ascii(json: &str) -> Zeroizing<String> {
+    let mut out = Zeroizing::new(String::new());
+    for c in json.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
         }
     }
     out
 }
+
+/// `text` with every secret value replaced by `MASK`.
+pub fn mask(text: &str, secrets: &[&str]) -> String {
+    Masker::new(secrets).text(text)
+}
+
+#[cfg(test)]
+#[path = "tests/masking.rs"]
+mod tests;
