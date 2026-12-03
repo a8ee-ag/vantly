@@ -16,12 +16,11 @@ use super::{
     header::Masker,
     hosts::check_hosts,
     inventory::{Target, inventory, key_file, known_hosts, ssh_config},
-    process::{WorkDir, command, tidy},
+    process::{Ansible, Tool, WorkDir, command, tidy},
 };
 use crate::servers::Server;
 use std::{
     io::{BufRead, BufReader},
-    path::PathBuf,
     process::Stdio,
     sync::{
         Arc, Mutex,
@@ -37,7 +36,7 @@ use zeroize::Zeroizing;
 const QUEUE: usize = 256;
 
 pub struct Job {
-    pub ansible: PathBuf,
+    pub ansible: Ansible,
     pub playbook: String,
     pub targets: Vec<(Server, KeySigner)>,
     /// `--check --diff`: nothing changes on the servers.
@@ -156,7 +155,7 @@ fn execute(
 
     let agent = Agent::start(targets.into_iter().map(|(_, signer)| signer).collect())
         .map_err(|e| Message::from(&e))?;
-    let mut ansible = command(&job.ansible, dir.path(), sockets.path());
+    let mut ansible = command(&job.ansible, Tool::Playbook, dir.path(), sockets.path());
     ansible
         .args(["-i", "inventory.ini", "-e", "@vars.json", "playbook.yml"])
         .env("SSH_AUTH_SOCK", agent.socket())

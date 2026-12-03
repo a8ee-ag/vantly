@@ -61,6 +61,7 @@ pub(super) fn Launch(
     let mut typed = use_signal(String::new);
     let mut error = use_signal(|| None::<Message>);
     let mut busy = use_signal(|| false);
+    let installer: crate::playbooks::installer::Installer = use_context();
     let picked: Vec<Server> = servers
         .iter()
         .filter(|s| chosen.read().contains(&s.id))
@@ -86,6 +87,9 @@ pub(super) fn Launch(
                 return error.set(Some(
                     Message::from(Text::TypeToConfirm).with("name", playbook.name.as_str()),
                 ));
+            }
+            if installer.busy() {
+                return error.set(Some(Text::InstallBusy.into()));
             }
             let Some(ansible) = find_ansible() else {
                 return error.set(Some(Text::AnsibleNotFound.into()));

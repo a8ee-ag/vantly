@@ -6,7 +6,7 @@
 //! sandbox: no network, no other programs, no writing outside its own
 //! folder. Without the sandbox there is no check.
 
-use super::process::{WorkDir, command, tidy};
+use super::process::{Ansible, Tool, WorkDir, command, tidy};
 use std::{
     io::{self, Read},
     os::unix::process::CommandExt,
@@ -37,10 +37,12 @@ const PROFILE: &str = r#"(version 1)
 "#;
 
 /// `ansible-playbook` inside the sandbox, with the environment of a run.
-fn caged(ansible: &Path, dir: &Path) -> io::Result<Command> {
+fn caged(ansible: &Ansible, dir: &Path) -> io::Result<Command> {
     // The sandbox compares real paths: `/var` is a link to `/private/var`.
-    let (real, dir) = (ansible.canonicalize()?, dir.canonicalize()?);
-    let plain = command(ansible, &dir, &dir);
+    let dir = dir.canonicalize()?;
+    let plain = command(ansible, Tool::Playbook, &dir, &dir);
+    let program = Path::new(plain.get_program());
+    let real = program.canonicalize()?;
     let mut caged = Command::new(SANDBOX);
     let define = |name: &str, path: &Path| {
         let mut value = std::ffi::OsString::from(format!("{name}="));
@@ -50,12 +52,13 @@ fn caged(ansible: &Path, dir: &Path) -> io::Result<Command> {
     caged
         .args(["-p", PROFILE])
         .arg("-D")
-        .arg(define("ANSIBLE", ansible))
+        .arg(define("ANSIBLE", program))
         .arg("-D")
         .arg(define("REAL", &real))
         .arg("-D")
         .arg(define("DIR", &dir))
-        .arg(ansible)
+        .arg(program)
+        .args(plain.get_args())
         .current_dir(&dir)
         .env_clear()
         .envs(
@@ -77,7 +80,7 @@ fn kill_group(child: &mut Child) {
 }
 
 /// `Err` carries Ansible's own explanation (with the line and column).
-pub fn syntax_check(ansible: &Path, text: &str) -> Result<(), Message> {
+pub fn syntax_check(ansible: &Ansible, text: &str) -> Result<(), Message> {
     let failed = |reason: String| Message::from(Text::AnsibleStartFailed).with("reason", reason);
     let dir = WorkDir::new().map_err(|e| failed(e.to_string()))?;
     dir.write("playbook.yml", text.as_bytes())

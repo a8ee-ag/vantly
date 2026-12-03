@@ -2,11 +2,10 @@
 //! and has the plugin that reports a run's progress.
 
 use super::{
-    docs::{ansible_doc, run},
-    find_ansible,
+    docs::run,
+    process::{Ansible, find_ansible},
 };
 use serde_json::Value;
-use std::path::Path;
 use vantly_i18n::{Message, Text};
 
 /// The callback every run prints its progress with (see `process::command`).
@@ -38,8 +37,8 @@ pub fn readiness() -> Readiness {
     }
 }
 
-pub(super) fn readiness_of(ansible: &Path) -> Readiness {
-    match run(&ansible_doc(ansible), &["-t", "callback", "-j", CALLBACK]) {
+pub(super) fn readiness_of(ansible: &Ansible) -> Readiness {
+    match run(ansible, &["-t", "callback", "-j", CALLBACK]) {
         Ok(answer) => read_answer(&answer),
         Err(reason) => Readiness::Broken(reason),
     }

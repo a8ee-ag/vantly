@@ -2,7 +2,10 @@
 //! working folder per run, and an environment that ignores whatever the
 //! user's shell or `ansible.cfg` would add.
 
-use super::ready::CALLBACK;
+use super::{
+    own::{COLLECTIONS, OwnAnsible},
+    ready::CALLBACK,
+};
 use std::{
     fs,
     io::{self, Write},
@@ -19,7 +22,27 @@ fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-pub fn find_ansible() -> Option<PathBuf> {
+/// The Ansible to use: Vantly's own copy, or the system's `ansible-playbook`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ansible {
+    Own(OwnAnsible),
+    System(PathBuf),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tool {
+    Playbook,
+    Doc,
+}
+
+/// Vantly's own copy first: it is installed only when the user asks for it.
+pub fn find_ansible() -> Option<Ansible> {
+    let own = OwnAnsible::default_location().filter(|own| own.installed().is_some());
+    own.map(Ansible::Own)
+        .or_else(|| find_system().map(Ansible::System))
+}
+
+fn find_system() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/bin"));
     let path = std::env::var_os("PATH").unwrap_or_default();
     PLACES
@@ -88,15 +111,40 @@ impl Drop for WorkDir {
     }
 }
 
-/// `ansible-playbook` with a clean environment: only what it needs, plus
-/// the settings that make a run predictable — no retry files, no colours,
-/// JSON events on stdout, our ssh config and control sockets in the folder.
-pub(super) fn command(ansible: &Path, dir: &Path, sockets: &Path) -> Command {
-    let mut command = Command::new(ansible);
-    let bin = ansible.parent().map(Path::to_path_buf).unwrap_or_default();
+/// `ansible-playbook` or `ansible-doc` with a clean environment: only what it
+/// needs, plus the settings that make a run predictable — no retry files, no
+/// colours, JSON events on stdout, our ssh config and control sockets in the
+/// folder.
+pub(super) fn command(ansible: &Ansible, tool: Tool, dir: &Path, sockets: &Path) -> Command {
+    let mut command = match ansible {
+        Ansible::Own(own) => {
+            // `-I`: only this copy's packages, none from the user's folders.
+            // It also ignores `PYTHONWARNINGS`, so that comes as `-W`.
+            let mut command = Command::new(own.python());
+            command
+                .args(["-I", "-W", "ignore", "-m", "ansible"])
+                .arg(match tool {
+                    Tool::Playbook => "playbook",
+                    Tool::Doc => "doc",
+                });
+            command
+        }
+        Ansible::System(playbook) => Command::new(match tool {
+            Tool::Playbook => playbook.clone(),
+            // It sits next to `ansible-playbook`.
+            Tool::Doc => playbook.with_file_name("ansible-doc"),
+        }),
+    };
+    let bin = Path::new(command.get_program())
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
     let path = std::env::join_paths([bin, "/usr/bin".into(), "/bin".into(), "/usr/sbin".into()])
         .unwrap_or_default();
     command.current_dir(dir).env_clear().env("PATH", path);
+    if let Ansible::Own(own) = ansible {
+        command.env("ANSIBLE_COLLECTIONS_PATH", own.root().join(COLLECTIONS));
+    }
     for kept in ["HOME", "USER", "LOGNAME", "TMPDIR"] {
         if let Some(value) = std::env::var_os(kept) {
             command.env(kept, value);
@@ -105,6 +153,8 @@ pub(super) fn command(ansible: &Path, dir: &Path, sockets: &Path) -> Command {
     let dir = dir.display();
     command
         .env("LANG", "en_US.UTF-8")
+        // Python libraries' notes to developers; Ansible's own warnings stay.
+        .env("PYTHONWARNINGS", "ignore")
         .env("ANSIBLE_CONFIG", format!("{dir}/ansible.cfg"))
         .env("ANSIBLE_STDOUT_CALLBACK", CALLBACK)
         .env("ANSIBLE_NOCOLOR", "True")

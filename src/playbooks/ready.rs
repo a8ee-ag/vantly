@@ -16,22 +16,35 @@ const AGAIN_SLOW: Duration = Duration::from_secs(30);
 
 /// `None` until the first check is done: nothing is greyed out on a guess.
 #[derive(Clone, Copy)]
-pub struct AnsibleReady(pub Signal<Option<Readiness>>);
+pub struct AnsibleReady {
+    state: Signal<Option<Readiness>>,
+    /// Goes up to ask for a new check.
+    asked: Signal<u32>,
+}
 
 impl AnsibleReady {
     /// Why playbooks cannot run, if they cannot.
     pub fn problem(self) -> Option<Readiness> {
-        self.0.read().clone().filter(|state| !state.is_ready())
+        self.state.read().clone().filter(|state| !state.is_ready())
+    }
+
+    /// Ansible was just installed or removed.
+    pub fn recheck(mut self) {
+        self.asked += 1;
     }
 }
 
 pub fn use_ansible_ready(session: Session, settings: Signal<Settings>) -> AnsibleReady {
-    let ready = use_context_provider(|| AnsibleReady(Signal::new_in_scope(None, ScopeId::ROOT)));
+    let ready = use_context_provider(|| AnsibleReady {
+        state: Signal::new_in_scope(None, ScopeId::ROOT),
+        asked: Signal::new_in_scope(0, ScopeId::ROOT),
+    });
     let mut task = use_signal(|| None::<Task>);
     // A memo, so other settings and other effects do not start it over.
     let wanted = use_memo(move || session.read().is_some() && settings.read().playbooks());
     use_effect(move || {
         let wanted = *wanted.read();
+        let _ = ready.asked.read();
         if let Some(old) = task.write().take() {
             old.cancel();
         }
@@ -43,7 +56,7 @@ pub fn use_ansible_ready(session: Session, settings: Signal<Settings>) -> Ansibl
 }
 
 async fn watch(ready: AnsibleReady) {
-    let AnsibleReady(mut state) = ready;
+    let mut state = ready.state;
     loop {
         let Some(found) = blocking(readiness).await else {
             return;

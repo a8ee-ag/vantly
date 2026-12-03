@@ -116,6 +116,13 @@ impl Runs {
         id
     }
 
+    /// A run is going on.
+    pub fn live(self) -> bool {
+        let list = self.list.read();
+        list.iter()
+            .any(|run| !matches!(run.state, RunState::Finished(_)))
+    }
+
     /// Ends `ansible-playbook`; the run reports that it stopped.
     pub fn stop(self, id: u64) {
         if let Some(running) = self.running.peek().get(&id) {

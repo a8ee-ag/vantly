@@ -1114,7 +1114,7 @@ mod local_server {
     /// Ansible starts: nothing runs anywhere.
     #[test]
     fn a_wrong_pin_stops_the_run_before_ansible() {
-        use crate::ansible::{Job, Run, RunEvent};
+        use crate::ansible::{Ansible, Job, Run, RunEvent};
         let host = host_key();
         let client = client_key();
         let allowed = client.public_key().clone();
@@ -1127,7 +1127,7 @@ mod local_server {
         });
         let port = port_rx.recv().unwrap();
         let (_run, events) = Run::start(Job {
-            ansible: "/nonexistent/ansible-playbook".into(),
+            ansible: Ansible::System("/nonexistent/ansible-playbook".into()),
             playbook: "- hosts: all\n  tasks: []\n".into(),
             targets: vec![(server(port, Some("SHA256:other".into())), client)],
             check: false,

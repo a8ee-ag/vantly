@@ -11,9 +11,7 @@ use crate::{
     listener::{manager::use_listeners, views::ListenerPage},
     overview::views::Overview,
     playbooks::{
-        ready::use_ansible_ready,
-        runs::{RunState, use_runs},
-        views::PlaybooksPage,
+        installer::use_installer, ready::use_ansible_ready, runs::use_runs, views::PlaybooksPage,
     },
     servers::{
         fleet::use_fleet,
@@ -95,15 +93,9 @@ pub fn App() -> Element {
     use_listeners(session);
     let runs = use_runs(session);
     let ansible = use_ansible_ready(session, preferences);
+    use_installer(ansible);
     // A hidden section stays in sight while a run goes on: it has the Stop.
-    let show_playbooks = use_memo(move || {
-        preferences.read().playbooks()
-            || runs
-                .list
-                .read()
-                .iter()
-                .any(|run| !matches!(run.state, RunState::Finished(_)))
-    });
+    let show_playbooks = use_memo(move || preferences.read().playbooks() || runs.live());
     let mut section = use_signal(|| Section::Overview);
     let OpenServer(mut open_server) =
         use_context_provider(|| OpenServer(Signal::new(None::<String>)));

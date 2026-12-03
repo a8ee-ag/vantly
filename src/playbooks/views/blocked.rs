@@ -1,15 +1,16 @@
 //! Shown over the greyed-out section when playbooks cannot run here: what is
 //! wrong, how to fix it, and a way to put the section out of sight.
 
-use super::{files::export_to_folder, page::Shelf};
+use super::{files::export_to_folder, install::InstallDialog, page::Shelf};
 use crate::{
     i18n::{Message, Text, use_language},
     settings::{Settings, views::change},
 };
 use dioxus::prelude::*;
-use vantly_core::ansible::Readiness;
+use vantly_core::ansible::{Readiness, own::OwnAnsible};
 use vantly_platform::copy;
 
+/// Where Vantly has no files of its own to install.
 const INSTALL: &str = "brew install ansible";
 
 fn reason(problem: &Readiness) -> Message {
@@ -34,7 +35,7 @@ pub(super) fn Blocked(problem: Readiness, on_hide: EventHandler<()>) -> Element 
             h3 { {t.text(Text::BlockedTitle)} }
             p { {t.render(&reason(&problem))} }
             button { class: "primary", onclick: move |_| steps.set(true), {t.text(Text::BlockedInstall)} }
-            if *steps.read() {
+            if *steps.read() && !OwnAnsible::supported() {
                 p { {t.text(Text::BlockedInstallHow)} }
                 div { class: "blocked-command",
                     code { {INSTALL} }
@@ -66,6 +67,9 @@ pub(super) fn Blocked(problem: Readiness, on_hide: EventHandler<()>) -> Element 
             if let Some((ok, message)) = notice.read().as_ref() {
                 p { class: if *ok { "notice small" } else { "error small" }, role: "status", {t.render(message)} }
             }
+        }
+        if *steps.read() && OwnAnsible::supported() {
+            InstallDialog { on_close: move |_| steps.set(false) }
         }
     }
 }

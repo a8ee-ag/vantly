@@ -3,11 +3,10 @@
 //! and describes one module's parameters. Nothing is kept on disk; the hints
 //! always match the Ansible on this Mac.
 
-use super::process::{WorkDir, command};
+use super::process::{Ansible, Tool, WorkDir, command};
 use serde_json::Value;
 use std::{
     io::Read,
-    path::{Path, PathBuf},
     process::Stdio,
     time::{Duration, Instant},
 };
@@ -78,11 +77,6 @@ pub const TASK_KEYWORDS: [&str; 22] = [
     "always",
 ];
 
-/// `ansible-doc` sits next to `ansible-playbook`.
-pub fn ansible_doc(ansible: &Path) -> PathBuf {
-    ansible.with_file_name("ansible-doc")
-}
-
 /// A module name as `ansible-doc` takes it: never an option (`-x`).
 pub fn valid_module(name: &str) -> bool {
     !name.is_empty()
@@ -95,12 +89,12 @@ pub fn valid_module(name: &str) -> bool {
 
 /// What `ansible-doc` prints, started the way a run is: in an empty private
 /// folder, so an `ansible.cfg` lying around is not read.
-pub(super) fn run(doc: &Path, args: &[&str]) -> Result<String, Message> {
+pub(super) fn run(ansible: &Ansible, args: &[&str]) -> Result<String, Message> {
     let failed = |reason: String| Message::from(Text::AnsibleDocFailed).with("reason", reason);
     let dir = WorkDir::new().map_err(|e| failed(e.to_string()))?;
     dir.write("ansible.cfg", b"")
         .map_err(|e| failed(e.to_string()))?;
-    let mut command = command(doc, dir.path(), dir.path());
+    let mut command = command(ansible, Tool::Doc, dir.path(), dir.path());
     command
         .args(args)
         .stdin(Stdio::null())
@@ -135,17 +129,17 @@ pub(super) fn run(doc: &Path, args: &[&str]) -> Result<String, Message> {
 }
 
 /// Every installed module with its short description, by name.
-pub fn modules(ansible: &Path) -> Result<Vec<ModuleSummary>, Message> {
-    let json = run(&ansible_doc(ansible), &["-t", "module", "--list", "--json"])?;
+pub fn modules(ansible: &Ansible) -> Result<Vec<ModuleSummary>, Message> {
+    let json = run(ansible, &["-t", "module", "--list", "--json"])?;
     Ok(parse_modules(&json))
 }
 
 /// One module's parameters; `Ok(empty)` for a module Ansible does not know.
-pub fn parameters(ansible: &Path, module: &str) -> Result<Vec<Parameter>, Message> {
+pub fn parameters(ansible: &Ansible, module: &str) -> Result<Vec<Parameter>, Message> {
     if !valid_module(module) {
         return Ok(Vec::new());
     }
-    let json = run(&ansible_doc(ansible), &["-t", "module", "-j", module])?;
+    let json = run(ansible, &["-t", "module", "-j", module])?;
     Ok(parse_parameters(&json, module))
 }
 

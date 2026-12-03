@@ -342,7 +342,7 @@ fn the_callback_decides_whether_playbooks_can_run() {
     // Found, but `ansible-doc` is not next to it.
     let dir = tempfile::tempdir().unwrap();
     assert!(matches!(
-        readiness_of(&dir.path().join("ansible-playbook")),
+        readiness_of(&super::Ansible::System(dir.path().join("ansible-playbook"))),
         Readiness::Broken(_)
     ));
 }
@@ -361,4 +361,32 @@ fn the_installed_ansible_answers() {
         ),
         "{state:?}"
     );
+}
+
+#[test]
+fn the_own_copy_is_started_isolated_and_without_library_warnings() {
+    use super::{
+        Ansible,
+        own::OwnAnsible,
+        process::{Tool, command},
+    };
+    let dir = Path::new("/work");
+    let own = Ansible::Own(OwnAnsible::at("/data/ansible".into()));
+    let playbook = command(&own, Tool::Playbook, dir, dir);
+    assert_eq!(
+        playbook.get_program(),
+        "/data/ansible/python/bin/python3.14"
+    );
+    let args: Vec<_> = playbook.get_args().collect();
+    assert_eq!(args, ["-I", "-W", "ignore", "-m", "ansible", "playbook"]);
+    let collections = playbook
+        .get_envs()
+        .find(|(key, _)| *key == "ANSIBLE_COLLECTIONS_PATH")
+        .and_then(|(_, value)| value);
+    assert_eq!(collections.unwrap(), "/data/ansible/collections");
+
+    let system = Ansible::System("/opt/homebrew/bin/ansible-playbook".into());
+    let doc = command(&system, Tool::Doc, dir, dir);
+    assert_eq!(doc.get_program(), "/opt/homebrew/bin/ansible-doc");
+    assert_eq!(doc.get_args().count(), 0);
 }

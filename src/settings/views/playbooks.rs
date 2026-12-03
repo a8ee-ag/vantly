@@ -1,4 +1,4 @@
-use super::change::saver;
+use super::{ansible::OwnAnsibleRow, change::saver};
 use crate::{
     i18n::{Message, Text},
     settings::Settings,
@@ -25,6 +25,7 @@ pub(super) fn PlaybooksGroup(error: Signal<Option<Message>>, revision: Signal<u3
                     },
                 }
             }
+            OwnAnsibleRow {}
             p { class: "muted small", {t.text(Text::SettingsPlaybooksHint)} }
         }
     }

@@ -9,6 +9,7 @@ mod events;
 mod header;
 mod hosts;
 mod inventory;
+pub mod own;
 mod process;
 mod ready;
 mod run;
@@ -23,7 +24,7 @@ pub use docs::{
 pub use events::{Diff, Event, HostResult, Recap, Status, parse_line};
 pub use header::{MASK, SecretAsk, mask, secret_asks, valid_var};
 pub use inventory::{Target, aliases, inventory, known_hosts, ssh_config};
-pub use process::find_ansible;
+pub use process::{Ansible, find_ansible};
 pub use ready::{Readiness, readiness};
 pub use run::{Job, Run, RunEvent, RunEvents};
 pub use select::{host_patterns, preselect};

@@ -6,6 +6,7 @@ mod detail;
 mod editor;
 mod files;
 mod hints;
+mod install;
 mod launch;
 mod list;
 mod page;
@@ -13,6 +14,7 @@ mod run;
 mod script;
 mod table;
 
+pub use install::InstallDialog;
 pub use page::PlaybooksPage;
 
 /// What a new playbook starts with: a play that only reads, ready to run.

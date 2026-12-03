@@ -1,6 +1,7 @@
 //! The settings section, and the scripts that apply the theme to the page.
 //! Everything public is listed here; the files are private.
 
+mod ansible;
 mod appearance;
 mod change;
 mod lock;
